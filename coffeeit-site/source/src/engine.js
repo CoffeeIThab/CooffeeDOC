@@ -301,7 +301,7 @@
   function sponsorStats() {
     var s = (CFG.sponsorship || {}).stats || [];
     return s.map(function (x) {
-      var num = parseFloat(String(x[0]).replace(/[^\d.]/g, '')) || 0;
+      var num = Number(String(x[0]).replace(/\s/g, '').replace(',', '.').replace(/[^\d.-]/g, '')) || 0;
       return '<div class="sp-stat rv"><b data-count="' + num + '" data-suffix="' +
         String(x[0]).replace(/^[\d\s.,]+/, '') + '">' + x[0] + '</b><span>' + x[1] + '</span></div>';
     }).join('');
@@ -552,8 +552,8 @@
   }
   function counter(el) {
     if (el.dataset.done) return;
-    var target = parseFloat(el.getAttribute('data-count'));
-    if (isNaN(target)) return;
+    var target = Number(el.getAttribute(el.hasAttribute('data-count') ? 'data-count' : 'data-live'));
+    if (!Number.isFinite(target) || target < 0) return;
     el.dataset.done = '1';
     var suf = el.getAttribute('data-suffix') || '';
     var pre = el.getAttribute('data-prefix') || '';
@@ -565,6 +565,12 @@
     }
     function finish() { el.textContent = pre + fmt(target) + suf; }
     if (reducedMotion()) { finish(); return; }
+    /* Reserve the final width before starting: even non-tabular fonts cannot
+       shove adjacent text around as the count gains digits. */
+    if (getComputedStyle(el).display === 'inline-block') {
+      el.style.minWidth = Math.ceil(el.getBoundingClientRect().width) + 'px';
+    }
+    el.textContent = pre + fmt(0) + suf;
     var t0 = null;
     function step(t) {
       if (reducedMotion()) { finish(); return; }
@@ -574,35 +580,6 @@
       if (k < 1) requestAnimationFrame(step); else finish();
     }
     requestAnimationFrame(step);
-  }
-  /* Статистика обновляется только в активном разделе. */
-  function liveStats() {
-    if (reducedMotion()) return;
-    activeElements('[data-live]').forEach(function (el) {
-      if (el.dataset.liveRun) return;
-      el.dataset.liveRun = '1';
-      var base = parseFloat(el.getAttribute('data-live')) || 0;
-      var suf = el.getAttribute('data-suffix') || '';
-      var min = base - base * 0.18, max = base + base * 0.18;
-      var cur = base;
-      function tick() {
-        var page = el.closest('.page');
-        if (reducedMotion() || (page && !page.classList.contains('is-active'))) {
-          delete el.dataset.liveRun;
-          return;
-        }
-        var amp = Math.max(1, base * 0.12);
-        var next = cur + (Math.random() - 0.5) * 2 * amp;
-        next = Math.max(min, Math.min(max, next));
-        if (Math.round(next) === Math.round(cur)) next = Math.max(min, Math.min(max, cur + (next >= cur ? 1 : -1)));
-        cur = next;
-        el.textContent = fmtNum(base % 1 ? 1 : base, Math.max(0, next)) + suf;
-        el.classList.add('is-bump');
-        setTimeout(function () { el.classList.remove('is-bump'); }, 420);
-        setTimeout(tick, 2200 + Math.random() * 2000);
-      }
-      setTimeout(tick, 2600 + Math.random() * 1200);
-    });
   }
   function marquees() {
     activeElements('[data-marquee]').forEach(function (m) {
@@ -634,11 +611,11 @@
   var io;
   function revealInit() {
     if (io) io.disconnect();
-    var elements = activeElements('.rv, [data-count], [data-type]');
+    var elements = activeElements('.rv, [data-count], [data-live], [data-type]');
     if (reducedMotion() || !('IntersectionObserver' in window)) {
       elements.forEach(function (el) {
         if (el.classList.contains('rv')) el.classList.add('is-in');
-        if (el.hasAttribute('data-count')) counter(el);
+        if (el.hasAttribute('data-count') || el.hasAttribute('data-live')) counter(el);
         if (el.hasAttribute('data-type')) typer(el);
       });
     } else {
@@ -649,7 +626,7 @@
             var el = entry.target, page = el.closest('.page');
             if (page && !page.classList.contains('is-active')) return;
             if (el.classList.contains('rv')) el.classList.add('is-in');
-            if (el.hasAttribute('data-count')) counter(el);
+            if (el.hasAttribute('data-count') || el.hasAttribute('data-live')) counter(el);
             if (el.hasAttribute('data-type')) typer(el);
             io.unobserve(el);
           });
@@ -657,11 +634,11 @@
       }
       elements.forEach(function (el) {
         if ((el.classList.contains('rv') && !el.classList.contains('is-in')) ||
-            (el.hasAttribute('data-count') && !el.dataset.done) ||
+            ((el.hasAttribute('data-count') || el.hasAttribute('data-live')) && !el.dataset.done) ||
             (el.hasAttribute('data-type') && !el.dataset.typed)) io.observe(el);
       });
     }
-    liveStats(); marquees();
+    marquees();
   }
   if (motionQuery) {
     if (motionQuery.addEventListener) motionQuery.addEventListener('change', revealInit);
