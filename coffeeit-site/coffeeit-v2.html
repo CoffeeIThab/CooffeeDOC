@@ -224,12 +224,9 @@ h1, h2, h3, h4, p { margin: 0; }
 /* ============ АНИМАЦИИ (общие) ============ */
 @keyframes ciFloat { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
 @keyframes ciPulse { 0%,100% { opacity: 1; box-shadow: 0 0 0 0 rgba(31,79,216,.45) } 70% { opacity:.9; box-shadow: 0 0 0 10px rgba(31,79,216,0) } }
-@keyframes ciBump { 0% { transform: scale(1) } 35% { transform: scale(1.08) } 100% { transform: scale(1) } }
 @keyframes ciMarquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }
 @keyframes ciBlink { 0%,49% { opacity: 1 } 50%,100% { opacity: 0 } }
 @keyframes ciShine { from { background-position: 200% 0 } to { background-position: -200% 0 } }
-
-.is-bump { animation: ciBump .42s ease-out; }
 
 /* бегущая строка */
 .mq { overflow: hidden; white-space: nowrap; position: relative; padding: 11px 0; }
@@ -242,8 +239,8 @@ h1, h2, h3, h4, p { margin: 0; }
 .mq-light { background: var(--accent); color: #fff; }
 .mq-light .mq-inner > span::after { color: rgba(255,255,255,.7); }
 
-/* счётчики: цифры не «скачут» по ширине */
-[data-count], [data-live] { font-variant-numeric: tabular-nums; }
+/* Ширина итогового числа резервируется перед анимацией в counter(). */
+[data-count], [data-live] { display:inline-block;white-space:nowrap;font-variant-numeric:tabular-nums; }
 
 /* печатная машинка + курсор */
 .v5-caret, .ci-caret { display: inline-block; width: 3px; height: .82em; background: var(--accent);
@@ -252,7 +249,6 @@ h1, h2, h3, h4, p { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .mq-inner { animation: none !important; }
   .v5-caret, .ci-caret { animation: none !important; }
-  .is-bump { animation: none !important; }
 }
 
 /* Единый раздел партнёрских проектов для обликов v1–v4. */
@@ -1280,7 +1276,7 @@ window.CI_DATA = {
   function sponsorStats() {
     var s = (CFG.sponsorship || {}).stats || [];
     return s.map(function (x) {
-      var num = parseFloat(String(x[0]).replace(/[^\d.]/g, '')) || 0;
+      var num = Number(String(x[0]).replace(/\s/g, '').replace(',', '.').replace(/[^\d.-]/g, '')) || 0;
       return '<div class="sp-stat rv"><b data-count="' + num + '" data-suffix="' +
         String(x[0]).replace(/^[\d\s.,]+/, '') + '">' + x[0] + '</b><span>' + x[1] + '</span></div>';
     }).join('');
@@ -1531,8 +1527,8 @@ window.CI_DATA = {
   }
   function counter(el) {
     if (el.dataset.done) return;
-    var target = parseFloat(el.getAttribute('data-count'));
-    if (isNaN(target)) return;
+    var target = Number(el.getAttribute(el.hasAttribute('data-count') ? 'data-count' : 'data-live'));
+    if (!Number.isFinite(target) || target < 0) return;
     el.dataset.done = '1';
     var suf = el.getAttribute('data-suffix') || '';
     var pre = el.getAttribute('data-prefix') || '';
@@ -1544,6 +1540,12 @@ window.CI_DATA = {
     }
     function finish() { el.textContent = pre + fmt(target) + suf; }
     if (reducedMotion()) { finish(); return; }
+    /* Reserve the final width before starting: even non-tabular fonts cannot
+       shove adjacent text around as the count gains digits. */
+    if (getComputedStyle(el).display === 'inline-block') {
+      el.style.minWidth = Math.ceil(el.getBoundingClientRect().width) + 'px';
+    }
+    el.textContent = pre + fmt(0) + suf;
     var t0 = null;
     function step(t) {
       if (reducedMotion()) { finish(); return; }
@@ -1553,35 +1555,6 @@ window.CI_DATA = {
       if (k < 1) requestAnimationFrame(step); else finish();
     }
     requestAnimationFrame(step);
-  }
-  /* Статистика обновляется только в активном разделе. */
-  function liveStats() {
-    if (reducedMotion()) return;
-    activeElements('[data-live]').forEach(function (el) {
-      if (el.dataset.liveRun) return;
-      el.dataset.liveRun = '1';
-      var base = parseFloat(el.getAttribute('data-live')) || 0;
-      var suf = el.getAttribute('data-suffix') || '';
-      var min = base - base * 0.18, max = base + base * 0.18;
-      var cur = base;
-      function tick() {
-        var page = el.closest('.page');
-        if (reducedMotion() || (page && !page.classList.contains('is-active'))) {
-          delete el.dataset.liveRun;
-          return;
-        }
-        var amp = Math.max(1, base * 0.12);
-        var next = cur + (Math.random() - 0.5) * 2 * amp;
-        next = Math.max(min, Math.min(max, next));
-        if (Math.round(next) === Math.round(cur)) next = Math.max(min, Math.min(max, cur + (next >= cur ? 1 : -1)));
-        cur = next;
-        el.textContent = fmtNum(base % 1 ? 1 : base, Math.max(0, next)) + suf;
-        el.classList.add('is-bump');
-        setTimeout(function () { el.classList.remove('is-bump'); }, 420);
-        setTimeout(tick, 2200 + Math.random() * 2000);
-      }
-      setTimeout(tick, 2600 + Math.random() * 1200);
-    });
   }
   function marquees() {
     activeElements('[data-marquee]').forEach(function (m) {
@@ -1613,11 +1586,11 @@ window.CI_DATA = {
   var io;
   function revealInit() {
     if (io) io.disconnect();
-    var elements = activeElements('.rv, [data-count], [data-type]');
+    var elements = activeElements('.rv, [data-count], [data-live], [data-type]');
     if (reducedMotion() || !('IntersectionObserver' in window)) {
       elements.forEach(function (el) {
         if (el.classList.contains('rv')) el.classList.add('is-in');
-        if (el.hasAttribute('data-count')) counter(el);
+        if (el.hasAttribute('data-count') || el.hasAttribute('data-live')) counter(el);
         if (el.hasAttribute('data-type')) typer(el);
       });
     } else {
@@ -1628,7 +1601,7 @@ window.CI_DATA = {
             var el = entry.target, page = el.closest('.page');
             if (page && !page.classList.contains('is-active')) return;
             if (el.classList.contains('rv')) el.classList.add('is-in');
-            if (el.hasAttribute('data-count')) counter(el);
+            if (el.hasAttribute('data-count') || el.hasAttribute('data-live')) counter(el);
             if (el.hasAttribute('data-type')) typer(el);
             io.unobserve(el);
           });
@@ -1636,11 +1609,11 @@ window.CI_DATA = {
       }
       elements.forEach(function (el) {
         if ((el.classList.contains('rv') && !el.classList.contains('is-in')) ||
-            (el.hasAttribute('data-count') && !el.dataset.done) ||
+            ((el.hasAttribute('data-count') || el.hasAttribute('data-live')) && !el.dataset.done) ||
             (el.hasAttribute('data-type') && !el.dataset.typed)) io.observe(el);
       });
     }
-    liveStats(); marquees();
+    marquees();
   }
   if (motionQuery) {
     if (motionQuery.addEventListener) motionQuery.addEventListener('change', revealInit);
