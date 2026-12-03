@@ -65,6 +65,20 @@ ok('на сенсорных экранах нет размытия полноэ�
 ok('нет ранней фоновой загрузки второго облика', !/setTimeout\(preloadNext,\s*1200\)/.test(idx));
 ok('заставка ждёт загрузки первого облика', /whenReady\(view,\s*8000\)\.then/.test(idx));
 
+console.log('\n— Выбор облика на телефоне');
+ok('ручной выбор на телефоне открывает новый документ с выбранным обликом',
+   /function reloadMobileSkin\(skin\)/.test(idx) && /url\.searchParams\.set\('skin', skin\.id\)/.test(idx) &&
+   /location\.assign\(url\.href\)/.test(idx) && /if \(reloadMobileSkin\(skin\)\) return/g.test(idx));
+ok('повторный клик по активному облику не обновляет страницу',
+   /if \(cur && cur\.skin\.id === id\) return;\s*if \(reloadMobileSkin\(skin\)\) return/.test(idx));
+ok('автоматическая смена не запускает перезагрузку по кругу',
+   /if \(r <= 0\) \{\s*var skin = nextSkin \|\| chooseNext\(\);\s*switchTo\(skin\)/.test(idx));
+ok('после обновления сохраняется раздел и нет цикла перезагрузок',
+   /sessionStorage\.removeItem\(MOBILE_ROUTE\)/.test(idx) &&
+   /post\(view, \{ __ciCmd: 'hash', hash: route\.hash \}\)/.test(idx));
+ok('главная оболочка содержит такой же мобильный переход',
+   /function reloadMobileSkin\(skin\)/.test(fs.readFileSync(path.join(ROOT, '..', 'index.html'), 'utf8')));
+
 console.log('\n════ ОБЛИКИ (8 файлов) ════');
 for (const f of SKINS) {
   const s = fs.readFileSync(path.join(ROOT, f), 'utf8');

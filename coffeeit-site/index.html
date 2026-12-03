@@ -761,6 +761,8 @@ var live = { hash:'#home', y:0, max:1, overlay:false, ready:false };
 var booted = false;
 var pendingPick = null;      // выбор, сделанный во время перехода
 var splashDone = false;
+var mobileNavigating = false;
+var MOBILE_ROUTE = 'ci_mobile_route_v1';
 
 var RING_C = 2 * Math.PI * 18;  // длина окружности кольца (r=18)
 ringVal.style.strokeDasharray = RING_C.toFixed(2);
@@ -1266,18 +1268,38 @@ async function switchTo(skin, opts) {
   }
 }
 
+/* On a phone, a manual choice starts a fresh document with only the chosen
+   iframe. Do not reload a second time on startup (or for timed auto-rotation). */
+function reloadMobileSkin(skin) {
+  if (!touchDevice || Math.min(window.innerWidth, window.innerHeight) > 520) return false;
+  if (mobileNavigating) return true;
+  mobileNavigating = true;
+  var url = new URL(location.href);
+  url.searchParams.set('skin', skin.id);
+  url.searchParams.delete('reset');
+  settings.skin = skin.id;
+  saveStore();
+  var hash = (cur && cur.meta.hash) || '#home';
+  var ratio = cur ? Math.min(1, (cur.meta.y || 0) / Math.max(1, cur.meta.max || 1)) : 0;
+  try { sessionStorage.setItem(MOBILE_ROUTE, JSON.stringify({ skin: skin.id, hash: hash, ratio: ratio })); } catch (e) {}
+  location.assign(url.href);  // full navigation, not an extra reload after the new page loads
+  return true;
+}
+
 function manualNext() {
-  if (busy) return;
+  if (busy || mobileNavigating) return;
   noteActivity();
   var skin = nextSkin || chooseNext();
+  if (reloadMobileSkin(skin)) return;
   switchTo(skin, { hint: 'Облик сменили вручную. Через минуту тишины — снова сам.' });
 }
 
 function userPick(id) {
   var skin = BY_ID[id];
-  if (!skin) return;
+  if (!skin || mobileNavigating) return;
   noteActivity();
   if (cur && cur.skin.id === id) return;
+  if (reloadMobileSkin(skin)) return;
   switchTo(skin, { hint: 'Облик закреплён: №' + skin.num + ' «' + skin.name + '».' });
 }
 
@@ -1665,9 +1687,19 @@ function boot() {
 
   post(view, { __ciCmd: 'wake' });
   paintPill();
-  /* Keep the loading screen until the first iframe paints. On a slow network,
-     a timed fallback makes sure it cannot stay up forever. */
+  /* Restore the section once after a manual phone navigation. Do not pass
+     fragments through the outer URL: the OAuth callback uses its hash. */
+  var route = null;
+  try {
+    route = JSON.parse(sessionStorage.getItem(MOBILE_ROUTE) || 'null');
+    sessionStorage.removeItem(MOBILE_ROUTE);
+  } catch (e) {}
+  /* Keep the loading screen until the first iframe is ready (8s fallback). */
   whenReady(view, 8000).then(function () {
+    if (route && route.skin === start.id && /^#(home|services|cases|vendors|space|shop|sponsorship|contacts)$/.test(route.hash)) {
+      post(view, { __ciCmd: 'hash', hash: route.hash });
+      setTimeout(function () { post(view, { __ciCmd: 'scroll', ratio: route.ratio }); }, 120);
+    }
     document.getElementById('splash').classList.add('is-off');
     if (settings.auto) {
       showHint('Это <b>один сайт</b> с восемью обликами. Через минуту тишины он сменится сам — плавно.', 7000);
