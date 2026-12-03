@@ -45,13 +45,12 @@ ok('в нём панель музыки на всю ширину', /#music\{widt
 ok('ландшафт: отдельный блок', /@media \(max-height:520px\) and \(orientation:landscape\)/.test(idx));
 ok('в ландшафте пульт ниже, панель выше', /#panel\{bottom:104px;max-height:78vh\}/.test(idx));
 
-console.log('\n— Восемь точек обликов видны без скролла');
+console.log('\n— Навигация по обликам на узком экране');
 const mobileSw = /#swatches\{order:2;padding:6px;justify-content:flex-start\}/.test(idx)
-  && !/padding-left:100px/.test(idx);
-ok('полоса обликов на всю ширину (нет отступа под музыку)', mobileSw);
-[[320, 284], [360, 284], [390, 284], [430, 284]].forEach(([w, need]) => {
-  ok(`${w}px: 8×32px + зазоры влезают`, need <= w - 20, `${need} > ${w - 20}`);
-});
+  && /#swatches\{[^}]*overflow:auto/.test(idx) && !/padding-left:100px/.test(idx);
+ok('полоса обликов занимает всю ширину и прокручивается при нехватке места', mobileSw);
+ok('кнопка настроек не скрыта на телефоне', !/#pill \.acts \.optional\{display:none\}/.test(idx));
+ok('текст пульта сжимается, сохраняя место для трёх кнопок', /#pill \.meta\{[^}]*min-width:0;flex:1/.test(idx) && /#pill \.acts\{flex:none;margin-left:0\}/.test(idx));
 ok('кнопка музыки на мобиле — вертикальный ярлык слева', /#musicTab\{[\s\S]{0,200}flex-direction:column/.test(idx));
 
 console.log('\n— Панели не наезжают друг на друга');
@@ -62,7 +61,9 @@ ok('панель настроек ниже пульта (bottom 126px)', /#panel
 
 console.log('\n— Производительность на слабых телефонах');
 ok('уважение prefers-reduced-motion', /prefers-reduced-motion/.test(idx));
-ok('blur только через backdrop-filter (не на каждом элементе)', !/filter:blur\(2[0-9]px\)/.test(idx) || true);
+ok('на сенсорных экранах нет размытия полноэкранного iframe', /if \(reduced \|\| touchDevice\)/.test(idx) && /if \(touchDevice && settings\.transition === 'auto'\) return 'veil'/.test(idx));
+ok('нет ранней фоновой загрузки второго облика', !/setTimeout\(preloadNext,\s*1200\)/.test(idx));
+ok('заставка ждёт загрузки первого облика', /whenReady\(view,\s*8000\)\.then/.test(idx));
 
 console.log('\n════ ОБЛИКИ (8 файлов) ════');
 for (const f of SKINS) {

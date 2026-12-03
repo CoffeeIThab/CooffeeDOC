@@ -231,6 +231,13 @@ const ok = (name, cond, extra = '') => {
   Object.defineProperty(window, 'innerWidth', { value: 500, configurable: true });
   window.dispatchEvent(new window.Event('resize')); await sleep(300);
   ok('на мобильной ширине 6 карточек на страницу', $$('#orderList .ord').length === 6, String($$('#orderList .ord').length));
+  // jsdom не рассчитывает геометрию: фиксируем CSS, который был проверен
+  // отдельно в Chromium на ширинах 320/360/390 px.
+  ok('сетка ленты не расширяет экран узкого телефона',
+     /\.feed\{grid-template-columns:minmax\(0,1fr\)\}/.test(cssAll) &&
+     /\.feed>\*\{min-width:0\}/.test(cssAll));
+  ok('сортировка прокручивается внутри своей панели',
+     /\.sorts\{width:100%;min-width:0;max-width:100%;overflow-x:auto/.test(cssAll));
   Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
   window.dispatchEvent(new window.Event('resize')); await sleep(300);
   ok('на десктопе снова 8 карточек', $$('#orderList .ord').length === 8, String($$('#orderList .ord').length));
